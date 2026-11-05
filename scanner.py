@@ -2,9 +2,10 @@ import nmap
 import json
 import sys
 
-def scan(target):
+def scan(target, full=False):
     nm = nmap.PortScanner()
-    nm.scan(hosts=target, arguments="-sV -T4")
+    args = "-sV -T4 -p-" if full else "-sV -T4"
+    nm.scan(hosts=target, arguments=args)
     results = []
     for host in nm.all_hosts():
         for proto in nm[host].all_protocols():
@@ -22,7 +23,8 @@ def scan(target):
 
 if __name__ == "__main__":
     target = sys.argv[1]
-    data = scan(target)
+    full = "--full" in sys.argv
+    data = scan(target, full)
     for item in data:
         print(item)
     with open("scan_results.json", "w") as f:

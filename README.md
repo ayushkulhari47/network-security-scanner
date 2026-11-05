@@ -22,12 +22,13 @@ Python, Nmap (python-nmap), NVD REST API (requests), ReportLab
     python scanner.py <target-ip>
     python cve_lookup.py
     python report.py
+    python scanner.py <target-ip> --full
 
 Output: scan_results.json, findings.json, report.pdf
 
 ## Sample run (Metasploitable 2)
 
-Tested against Metasploitable 2, an intentionally vulnerable VM, running on an isolated VirtualBox Host-only network (192.168.56.101). The scanner found 23 open ports, and the report lists CVEs for services such as vsftpd, ProFTPD, UnrealIRCd, VNC and Apache JServ.
+Tested against Metasploitable 2, an intentionally vulnerable VM, running on an isolated VirtualBox Host-only network (192.168.56.101). The scanner found 30 open ports, and the report lists CVEs for services such as vsftpd, ProFTPD, UnrealIRCd, VNC and Apache JServ.
 
 Sample output: [sample_report_metasploitable2.pdf](sample_report_metasploitable2.pdf)
 
