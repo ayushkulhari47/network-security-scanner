@@ -23,9 +23,10 @@ def build_report(path="report.pdf"):
     findings = load("findings.json")
     cve_count = {p["port"]: len(p["cves"]) for p in findings}
 
-    styles = getSampleStyleSheet()
+    styles = getSampleStyleSheet() 
+    styles["Heading3"].keepWithNext = 1
     small = ParagraphStyle("small", parent=styles["Normal"], fontSize=8, leading=10)
-    doc = SimpleDocTemplate(path, pagesize=A4, title="Vulnerability Assessment Report")
+    doc = SimpleDocTemplate(path, pagesize=A4, title="Vulnerability Assessment Report", topMargin=36, bottomMargin=36)
     story = []
 
     target = ports[0]["host"] if ports else "unknown"

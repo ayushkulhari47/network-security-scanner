@@ -33,7 +33,7 @@ def lookup(product, version):
             "id": cve["id"],
             "score": score,
             "severity": severity(score),
-            "description": cve["descriptions"][0]["value"][:200],
+            "description": cve["descriptions"][0]["value"],
         })
     cves.sort(key=lambda c: c["score"] or 0, reverse=True)
     return cves[:5]
