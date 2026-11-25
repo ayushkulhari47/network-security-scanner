@@ -1,5 +1,17 @@
-venv/
+# Python bytecode and caches
 __pycache__/
-scan_results.json
-findings.json
-report.pdf
+*.pyc
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Scan logs
+*.log
+logs/
+
+# Generated reports (JSON, CSV, PDF)
+*.json
+*.csv
+*.pdf
