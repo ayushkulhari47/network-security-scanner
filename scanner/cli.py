@@ -40,6 +40,8 @@ class ScanConfig:
     threads: int
     rate_limit: float
     i_have_permission: bool
+    output_path: str | None = None
+    log_file: str = "scan.log"
 
 
 def parse_ports(port_spec: str) -> list[int]:
@@ -258,11 +260,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Confirm written authorization before targeting public IP addresses or hostnames.",
     )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional output report path (.json or .csv only).",
+    )
+    parser.add_argument(
+        "--log-file",
+        default="scan.log",
+        help="Local file path for basic UTC scan logs (default: scan.log).",
+    )
     return parser
 
 
 def parse_args(argv: Sequence[str] | None = None) -> ScanConfig:
     """Parse and validate CLI arguments into a ScanConfig instance."""
+    from scanner.report import validate_log_path, validate_output_path
     from scanner.scan import TOP_100_PORTS
 
     parser = build_parser()
@@ -274,6 +287,8 @@ def parse_args(argv: Sequence[str] | None = None) -> ScanConfig:
         timeout = validate_timeout(args.timeout)
         threads = validate_threads(args.threads)
         rate_limit = validate_rate_limit(args.rate_limit)
+        output_path = str(validate_output_path(args.output)) if args.output is not None else None
+        log_file = str(validate_log_path(args.log_file))
     except ValueError as exc:
         parser.error(str(exc))
 
@@ -284,11 +299,14 @@ def parse_args(argv: Sequence[str] | None = None) -> ScanConfig:
         threads=threads,
         rate_limit=rate_limit,
         i_have_permission=args.i_have_permission,
+        output_path=output_path,
+        log_file=log_file,
     )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point: validate arguments, run TCP connect scan, and print open ports."""
+    """CLI entry point: validate arguments, scan TCP ports, report, and log."""
+    from scanner.report import format_terminal_table, log_scan, utc_now_iso, write_report
     from scanner.scan import scan_target
 
     config = parse_args(argv)
@@ -307,20 +325,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    open_results = [item for item in results if item.state == "open"]
-    if open_results:
-        for item in open_results:
-            line = (
-                f"  {item.port}/tcp  open  {item.service}  "
-                f"[{item.risk}] {item.risk_reason}"
-            )
-            if item.banner:
-                line = f"{line} | banner: {item.banner}"
-            print(line)
-    else:
-        print("  No open TCP ports found.")
+    timestamp_utc = utc_now_iso()
+    print(format_terminal_table(config.target, results))
+    log_scan(config.log_file, config.target, results, timestamp_utc=timestamp_utc)
 
-    print(f"Scan complete: {len(open_results)} open / {len(results)} scanned.")
+    if config.output_path is not None:
+        written = write_report(
+            config.output_path,
+            config.target,
+            results,
+            timestamp_utc=timestamp_utc,
+        )
+        print(f"Report saved to {written}")
+
     return 0
 
 
