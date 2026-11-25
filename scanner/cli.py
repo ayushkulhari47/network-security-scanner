@@ -310,7 +310,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     open_results = [item for item in results if item.state == "open"]
     if open_results:
         for item in open_results:
-            print(f"  {item.port}/tcp  open")
+            line = (
+                f"  {item.port}/tcp  open  {item.service}  "
+                f"[{item.risk}] {item.risk_reason}"
+            )
+            if item.banner:
+                line = f"{line} | banner: {item.banner}"
+            print(line)
     else:
         print("  No open TCP ports found.")
 

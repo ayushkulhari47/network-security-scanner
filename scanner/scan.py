@@ -17,6 +17,8 @@ from scanner.cli import (
     validate_threads,
     validate_timeout,
 )
+from scanner.risk import assess_risk
+from scanner.services import get_service_name, grab_banner
 
 TOP_100_PORTS: tuple[int, ...] = (
     20, 21, 22, 23, 25, 26, 53, 69, 80, 81,
@@ -34,11 +36,15 @@ TOP_100_PORTS: tuple[int, ...] = (
 
 @dataclass(frozen=True)
 class PortScanResult:
-    """Structured result for a single TCP port probe."""
+    """Structured result for a single TCP port probe, service mapping, and risk rating."""
 
     port: int
     state: str
     error: str | None = None
+    service: str = "Unknown"
+    banner: str = ""
+    risk: str = "Low"
+    risk_reason: str = ""
 
 
 class _RateLimiter:
@@ -84,17 +90,47 @@ def _validate_ports(ports: Iterable[int] | None) -> list[int]:
     return validated
 
 
-def _probe_tcp_port(target: str, port: int, timeout: float) -> PortScanResult:
-    """Perform a single TCP connect probe without sending application data."""
+def _probe_tcp_port(
+    target: str,
+    port: int,
+    timeout: float,
+    *,
+    i_have_permission: bool = False,
+) -> PortScanResult:
+    """Perform a TCP connect probe, then enrich open ports with banner and risk rating."""
+    service = get_service_name(port)
+    error: str | None = None
+    state = "closed"
+
     try:
         with socket.create_connection((target, port), timeout=timeout):
-            return PortScanResult(port=port, state="open", error=None)
+            state = "open"
     except ConnectionRefusedError:
-        return PortScanResult(port=port, state="closed", error=None)
+        error = None
     except TimeoutError:
-        return PortScanResult(port=port, state="closed", error="timed out")
+        error = "timed out"
     except OSError as exc:
-        return PortScanResult(port=port, state="closed", error=str(exc))
+        error = str(exc)
+
+    banner = ""
+    if state == "open":
+        banner = grab_banner(
+            target,
+            port,
+            timeout=timeout,
+            i_have_permission=i_have_permission,
+        )
+
+    assessment = assess_risk(service, state=state)
+    return PortScanResult(
+        port=port,
+        state=state,
+        error=error,
+        service=service,
+        banner=banner,
+        risk=assessment.level,
+        risk_reason=assessment.reason,
+    )
 
 
 def scan_port(
@@ -108,7 +144,12 @@ def scan_port(
     validated_target = validate_target(target, i_have_permission=i_have_permission)
     validated_port = _validate_port(port)
     validated_timeout = validate_timeout(timeout)
-    return _probe_tcp_port(validated_target, validated_port, validated_timeout)
+    return _probe_tcp_port(
+        validated_target,
+        validated_port,
+        validated_timeout,
+        i_have_permission=i_have_permission,
+    )
 
 
 def scan_target(
@@ -132,7 +173,12 @@ def scan_target(
 
     def _worker(port: int) -> PortScanResult:
         limiter.wait()
-        return _probe_tcp_port(validated_target, port, validated_timeout)
+        return _probe_tcp_port(
+            validated_target,
+            port,
+            validated_timeout,
+            i_have_permission=i_have_permission,
+        )
 
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
         results = list(executor.map(_worker, validated_ports))
