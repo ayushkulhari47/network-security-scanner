@@ -13,7 +13,6 @@ from typing import Sequence
 MIN_PORT = 1
 MAX_PORT = 65535
 MAX_THREADS = 100
-DEFAULT_PORTS = "1-1024"
 DEFAULT_TIMEOUT = 1.0
 DEFAULT_THREADS = 20
 DEFAULT_RATE_LIMIT = 0.0
@@ -233,8 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--ports",
-        default=DEFAULT_PORTS,
-        help=f"Port specification: single, range, or comma-separated (default: {DEFAULT_PORTS}).",
+        default=None,
+        help="Port specification: single, range, or comma-separated (default: top 100 TCP ports).",
     )
     parser.add_argument(
         "--timeout",
@@ -252,7 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--rate-limit",
         type=float,
         default=DEFAULT_RATE_LIMIT,
-        help=f"Minimum delay/rate limit (>= 0, default: {DEFAULT_RATE_LIMIT}).",
+        help=f"Maximum probes per second across threads, 0 for unlimited (default: {DEFAULT_RATE_LIMIT}).",
     )
     parser.add_argument(
         "--i-have-permission",
@@ -264,12 +263,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def parse_args(argv: Sequence[str] | None = None) -> ScanConfig:
     """Parse and validate CLI arguments into a ScanConfig instance."""
+    from scanner.scan import TOP_100_PORTS
+
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
         target = validate_target(args.target, i_have_permission=args.i_have_permission)
-        ports = parse_ports(args.ports)
+        ports = list(TOP_100_PORTS) if args.ports is None else parse_ports(args.ports)
         timeout = validate_timeout(args.timeout)
         threads = validate_threads(args.threads)
         rate_limit = validate_rate_limit(args.rate_limit)
@@ -287,16 +288,36 @@ def parse_args(argv: Sequence[str] | None = None) -> ScanConfig:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point for Phase 1 scaffold (validates configuration without scanning)."""
+    """CLI entry point: validate arguments, run TCP connect scan, and print open ports."""
+    from scanner.scan import scan_target
+
     config = parse_args(argv)
-    print(
-        f"Configuration validated for target '{config.target}' "
-        f"({len(config.ports)} port(s), timeout={config.timeout}s, "
-        f"threads={config.threads}, rate_limit={config.rate_limit})."
-    )
-    print("Scanning is not implemented yet in Phase 1.")
+    print(f"Scanning {config.target} ({len(config.ports)} TCP port(s))...")
+
+    try:
+        results = scan_target(
+            config.target,
+            ports=config.ports,
+            timeout=config.timeout,
+            threads=config.threads,
+            rate_limit=config.rate_limit,
+            i_have_permission=config.i_have_permission,
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    open_results = [item for item in results if item.state == "open"]
+    if open_results:
+        for item in open_results:
+            print(f"  {item.port}/tcp  open")
+    else:
+        print("  No open TCP ports found.")
+
+    print(f"Scan complete: {len(open_results)} open / {len(results)} scanned.")
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
